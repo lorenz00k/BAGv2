@@ -1,0 +1,51 @@
+@startuml
+left to right direction
+
+actor "User" as User
+node "Browser" as Browser
+
+package "BAGv2" {
+  component "Frontend\n(Next.js)" as FE
+
+  interface "REST API\n(contract: openapi/)" as API
+
+  component "Backend\n(Hono, TypeScript)" as BE {
+    component "Middleware\n(auth, CORS, rate limit,\nerror handler, logger)" as MW
+    component "Routes\n(auth, accounts, user,\nchecker, checks, viennagis,\nhealth, ready)" as Routes
+component "Checker Services\n(session, persitence)" as Checker
+component "Compliance Rules\n(GFVO, pure function)" as Rules
+    component "ViennaGIS\nService" as GIS
+    component "Auth & Account Utils\n(sessions, tokens,\npasswords, e-mail)" as Utils
+    component "DB Access\n(Drizzle ORM)" as Data
+  }
+
+  database "PostgreSQL" as DB
+  database "Redis" as Redis
+}
+
+cloud "Resend\n(e-mail)" as Mail
+cloud "ViennaGIS\n(geodata)" as ViennaGIS
+
+User --> Browser
+Browser --> FE : HTTPS (pages)
+Browser --> API : fetch\n(CORS, session cookie)
+FE ..> API : generated types
+
+API - MW : provides
+MW --> Routes
+MW --> Redis : rate-limit store (Fallback: memory)
+MW ..> Utils : validateSession
+
+Routes --> Checker
+Routes --> GIS
+Routes --> Utils
+Routes --> Data : auth, accounts, \nchecks, user 
+
+Checker --> Rules : evaluate()
+Checker --> Data
+Utils --> Data
+
+Data --> DB : SQL
+Utils --> Mail : verification,\npassword reset
+GIS --> ViennaGIS : HTTPS
+@enduml
