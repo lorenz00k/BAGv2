@@ -7,7 +7,12 @@ Founders in Vienna often do not know whether their premises need a trade-law per
 
 > This tool gives orientation, not legal advice!
 
-<!-- TODO: screenshot or GIF of the checker flow -->
+<p align="center">
+  <img src="docs/screenshots/checker.png" alt="Compliance checker flow" width="500">
+</p>
+<p align="center">
+  <img src="docs/screenshots/address-checker.png" alt="Compliance checker flow" width="800">
+</p>
 <!-- TODO: live demo link, only once the site is actually live -->
 
 ## Features
