@@ -489,6 +489,59 @@ describe("saving for logged-in users", () => {
     expect(area(a!.id)).toBe(99);
     expect(area(b!.id)).toBe(20); // unchanged
   });
+  it("keeps editing the opened check when later saves send no checkId", async () => {
+    const ctx = await loggedInChecker();
+    const secondSid = await createAnonymousSession();
+    const editSid = await createAnonymousSession(); // "Bearbeiten": neue Session
+    const asSecond = { sid: secondSid, session_id: ctx.session_id };
+    const asEdit = { sid: editSid, session_id: ctx.session_id };
+
+    // A (older) and B (newer), each created through its own session
+    await call("PUT", "/answers", as(ctx), { answers: { areaSqm: 10 } });
+    await call("PUT", "/answers", asSecond, { answers: { areaSqm: 20 } });
+    const aId = (await rowOf(ctx.sid))!.checkId!;
+    const bId = (await rowOf(secondSid))!.checkId!;
+    expect(aId).not.toBe(bId);
+
+    // first save of the edit flow: with the id of the opened check
+    const first = await call("PUT", "/answers", asEdit, {
+      answers: { areaSqm: 50 },
+      checkId: aId,
+    });
+    expect(first.status).toBe(200);
+    expect((await rowOf(editSid))!.checkId).toBe(aId); // session now linked to A
+
+    // autosave afterwards: no checkId, must still go to A (not to B, the newest)
+    const second = await call("PUT", "/answers", asEdit, {
+      answers: { areaSqm: 60 },
+    });
+    expect(second.status).toBe(200);
+
+    const rows = await checksOf(ctx.user.id);
+    const area = (id: string) =>
+      (rows.find((r) => r.id === id)!.formData as { areaSqm: number }).areaSqm;
+    expect(rows).toHaveLength(2);
+    expect(area(aId)).toBe(60);
+    expect(area(bId)).toBe(20); // untouched
+  });
+
+  it("rejects the id of a soft-deleted check", async () => {
+    const ctx = await loggedInChecker();
+    const editSid = await createAnonymousSession();
+    await call("PUT", "/answers", as(ctx), { answers: { areaSqm: 10 } });
+    const aId = (await rowOf(ctx.sid))!.checkId!;
+    await db.update(checks).set({ deletedAt: new Date() });
+
+    const res = await call(
+      "PUT",
+      "/answers",
+      { sid: editSid, session_id: ctx.session_id },
+      { answers: { areaSqm: 99 }, checkId: aId }
+    );
+
+    expect(res.status).toBe(404);
+    expect(await checksOf(ctx.user.id)).toHaveLength(1); // no new check
+  });
 
   it("evaluate completes the linked check instead of creating a duplicate", async () => {
     const ctx = await loggedInChecker();
