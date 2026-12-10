@@ -8,35 +8,17 @@ import {
 } from "../compliance/exclusion-checker.js";
 import { toComplianceInput } from "./toComplianceInput.js";
 
-export const SectorValues = [
-  "retail",
-  "office",
-  "gastronomyHotel",
-  "accommodation",
-  "workshop",
-  "warehouse",
-  "cosmetics",
-  "dataCenter",
-  "selfService",
-  "other",
-] as const;
+import {
+  zSector,
+  zHospitalitySubtype,
+  zWorkshopSubtype,
+  zOperatingPattern,
+} from "../../generated/zod.gen.js";
 
-export const HospitalitySubtypeValues = [
-  "beherbergung",
-  "iceSalon",
-  "otherGastro",
-] as const;
-export const WorkshopSubtypeValues = [
-  "tailor",
-  "shoeService",
-  "textilePickup",
-  "otherWorkshop",
-] as const;
-export const OperatingPatternValues = [
-  "gfvoWindow",
-  "extendedHours",
-  "roundTheClock",
-] as const;
+export const SectorValues = zSector.options;
+export const HospitalitySubtypeValues = zHospitalitySubtype.options;
+export const WorkshopSubtypeValues = zWorkshopSubtype.options;
+export const OperatingPatternValues = zOperatingPattern.options;
 
 export type CheckerAnswers = {
   sector?: (typeof SectorValues)[number] | undefined;
