@@ -16,13 +16,15 @@
     "db:studio": "drizzle-kit studio",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.ts",
+    "openapi": "openapi-ts"
   },
   "keywords": [],
   "author": "",
   "type": "module",
   "devDependencies": {
     "@eslint/js": "^9.39.2",
+    "@hey-api/openapi-ts": "^0.99.0",
     "@types/node": "^26.6.6",
     "@types/proj4": "^2.5.6",
     "drizzle-kit": "^0.31.8",
@@ -48,5 +50,13 @@
     "proj4": "^2.20.2",
     "resend": "^6.10.0",
     "zod": "^4.3.6"
+  },
+  "overrides": {
+    "@hey-api/shared": {
+      "cross-spawn": "^7.1.2"
+    },
+    "@hey-api/json-schema-ref-parser": {
+      "js-yaml": "^4.3.3"
+    }
   }
 }
