@@ -55,6 +55,8 @@ jobs:
                 cache: npm
                 cache-dependency-path: backend/package-lock.json
             - run: npm ci
+            - run: npm run openapi
+            - run: git diff --exit-code -- src/generated
             - run: npm run lint
             - run: npm run build
             - run: npm test
