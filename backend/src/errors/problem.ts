@@ -10,6 +10,7 @@ const BY_STATUS: Record<number, { type: string; title: string }> = {
   404: { type: "/problems/not-found", title: "Not found" },
   429: { type: "/problems/too-many-requests", title: "Too many requests" },
   500: { type: "/problems/internal", title: "Internal server error" },
+  502: { type: "/problems/bad-gateway", title: "Upstream service failed" },
 };
 
 export function toProblem(err: Error): ProblemDetails {
@@ -34,11 +35,12 @@ export function toProblem(err: Error): ProblemDetails {
   // Thrown on purpose by middleware/routes: throw new HTTPException(401)
   if (err instanceof HTTPException) {
     const known = BY_STATUS[err.status];
-    if (known && err.status < 500) {
+    if (known) {
       return {
         ...known,
         status: err.status,
-        ...(err.message ? { detail: err.message } : {}),
+        // never leak the message of a server-side error
+        ...(err.message && err.status < 500 ? { detail: err.message } : {}),
       };
     }
   }

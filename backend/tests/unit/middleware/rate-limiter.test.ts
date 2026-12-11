@@ -4,6 +4,8 @@ import { withNodeEnv } from "../helpers.js";
 import { MemoryStore, type Store } from "hono-rate-limiter";
 import { createRateLimiters } from "../../../src/middleware/rate-limit.js";
 import { withFallback } from "../../../src/utils/rateLimitStore.js";
+import { errorHandler } from "../../../src/middleware/error-handler.js";
+import { zProblemDetails } from "../../../src/generated/zod.gen.js";
 
 type Limiters = typeof import("../../../src/middleware/rate-limit.js");
 
@@ -34,6 +36,14 @@ async function loginStatuses(
   }
   return statuses;
 }
+
+const memory = { createStore: () => new MemoryStore(), disabled: false };
+const limiters = createRateLimiters(memory);
+// Hono passes the third argument on as c.env; this is how the Node server
+// hands over the connection, so the test can fake a real socket.
+const bindings = {
+  incoming: { socket: { remoteAddress: "198.51.100.7" } },
+};
 
 describe("rate limiters", () => {
   it("do not limit in development", async () => {
@@ -68,11 +78,6 @@ describe("client identification", () => {
     app.use(pick(limiters));
     app.get("/", (c) => c.text("ok"));
 
-    // Hono passes the third argument on as c.env; this is how the Node server
-    // hands over the connection, so the test can fake a real socket.
-    const bindings = {
-      incoming: { socket: { remoteAddress: "198.51.100.7" } },
-    };
     const statuses: number[] = [];
     for (let i = 0; i < count; i++) {
       const res = await app.request(
@@ -100,8 +105,6 @@ describe("client identification", () => {
 });
 
 describe("createRateLimiters", () => {
-  const bindings = { incoming: { socket: { remoteAddress: "198.51.100.7" } } };
-
   // Sends `times` requests from the same client through one limiter.
   async function hit(limiter: MiddlewareHandler, times: number) {
     const app = new Hono();
@@ -114,8 +117,6 @@ describe("createRateLimiters", () => {
     }
     return statuses;
   }
-
-  const memory = { createStore: () => new MemoryStore(), disabled: false };
 
   it("asks for a separate store for every limiter", () => {
     const names: string[] = [];
@@ -188,5 +189,26 @@ describe("createRateLimiters", () => {
     const statuses = await hit(wrapped.login, 6);
     expect(statuses.slice(0, 5)).toEqual([200, 200, 200, 200, 200]);
     expect(statuses[5]).toBe(429);
+  });
+});
+
+it("answers a refused request as problem details", async () => {
+  const bindings = {
+    incoming: { socket: { remoteAddress: "198.51.100.7" } },
+  };
+  const app = new Hono();
+  app.onError(errorHandler);
+  app.use(limiters.login);
+  app.get("/", (c) => c.text("ok"));
+
+  let res!: Response;
+  for (let i = 0; i < 6; i++) res = await app.request("/", {}, bindings);
+
+  expect(res.status).toBe(429);
+  expect(res.headers.get("content-type")).toContain("application/problem+json");
+  expect(zProblemDetails.parse(await res.json())).toMatchObject({
+    type: "/problems/too-many-requests",
+    status: 429,
+    detail: "Too many login attempts, please try again later",
   });
 });
