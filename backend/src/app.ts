@@ -12,6 +12,7 @@ import { errorHandler } from "./middleware/error-handler.js";
 import health from "./routes/health.js";
 import ready from "./routes/ready.js";
 import { secureHeaders } from "hono/secure-headers";
+import { HTTPException } from 'hono/http-exception';
 
 
 const app = new Hono(); //create app-instance
@@ -42,6 +43,7 @@ app.route("/api/viennagis", viennagis);
 
 //error handel
 app.onError(errorHandler);
+app.notFound((c) => errorHandler(new HTTPException(404), c));
 
 app.get("/", (c) => {
   return c.text("Backend läuft hoffentlich...");

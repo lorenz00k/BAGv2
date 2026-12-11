@@ -1,19 +1,34 @@
-const API_BASE = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
 
-// ---------------------------------------------------------------------------
+  // ---------------------------------------------------------------------------
 // Error handling
 // ---------------------------------------------------------------------------
+import type { components } from "@/lib/api/checker";
 
-//Hier könnten wir uns überlegen ob wir nicht einfach doch auch loggen wollen mit pino 
+type ProblemDetails = components["schemas"]["ProblemDetails"];
+export type FieldError = NonNullable<ProblemDetails["errors"]>[number];
 
 export class ApiError extends Error {
+  readonly errors: FieldError[];
+
   constructor(
     public readonly status: number,
     public readonly data: unknown,
   ) {
-    const message = (data as Record<string, unknown>)?.message ?? (data as Record<string, unknown>)?.error;
-    super(typeof message === "string" ? message : `API error ${status}`); 
+    const body = (data ?? {}) as Partial<ProblemDetails> & {
+      message?: unknown; // old format, until every router is migrated
+      error?: unknown;
+      issues?: unknown;
+    };
+
+    const text = body.detail ?? body.title ?? body.message ?? body.error;
+    super(typeof text === "string" ? text : `API error ${status}`);
     this.name = "ApiError";
+
+    // `issues` is the old checker format, remove in phase 2
+    const list = body.errors ?? body.issues;
+    this.errors = Array.isArray(list) ? (list as FieldError[]) : [];
   }
 }
 
@@ -43,4 +58,3 @@ export async function fetchApi<T>(
 
   return response.json() as Promise<T>;
 }
-
