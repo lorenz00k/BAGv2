@@ -129,13 +129,22 @@ export const zCheckerState = z.strictObject({
     expiresAt: z.iso.datetime()
 });
 
+/**
+ * Error response following RFC 9457 (Problem Details for HTTP APIs).
+ */
 export const zProblemDetails = z.object({
     type: z.string(),
-    title: z.string(),
     status: z.int(),
+    title: z.string(),
     detail: z.string().optional(),
     instance: z.string().optional(),
-    code: z.string().optional()
+    errors: z.array(z.object({
+        path: z.array(z.union([
+            z.string(),
+            z.int()
+        ])),
+        message: z.string()
+    })).optional()
 });
 
 /**
