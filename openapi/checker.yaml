@@ -1,6 +1,6 @@
 # ===== contracts for compliance checker =====
 
-# to update run: "npm run openapi" from frontend --> generates types new
+# To update, run "npm run openapi" in frontend/ (client types) and backend/ (Zod schemas).
 
 openapi: 3.1.0
 
@@ -351,7 +351,7 @@ components:
         checkId:
           type: string
           format: uuid
-          description: Optional. Check, der bearbeitet wird (sonst wird der zur Session gehörende verwendet).
+          description: Optional. Id of the check being edited (defaults to the check linked to the session).
 
     CheckerResult:
       type: object
