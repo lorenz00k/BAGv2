@@ -315,9 +315,10 @@ describe("POST /api/checker/evaluate", () => {
     const res = await evaluate(sid);
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.message).toBe("Validation failed");
-    const missing = body.issues.map(
-      (issue: { path: string[] }) => issue.path[1]
+    expect(body.title).toBe("Validation failed");
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
+    const missing = body.errors.map(
+      (issue: { path: (string | number)[] }) => issue.path[1]
     );
     expect(missing).toContain("sector");
     expect(missing).toContain("operatingPattern");
@@ -332,9 +333,10 @@ describe("POST /api/checker/evaluate", () => {
 
     const res = await evaluate(sid);
     expect(res.status).toBe(400);
-    const missing = (await res.json()).issues.map(
-      (issue: { path: string[] }) => issue.path[1]
+    const missing = (await res.json()).errors.map(
+      (error: { path: (string | number)[] }) => error.path[1]
     );
+    expect(res.headers.get("content-type")).toContain("application/problem+json");
     expect(missing).toContain("hospitalitySubtype");
   });
 

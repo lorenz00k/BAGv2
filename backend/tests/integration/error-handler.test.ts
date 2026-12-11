@@ -4,6 +4,8 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 import { errorHandler } from "../../src/middleware/error-handler.js";
 import { zProblemDetails } from "../../src/generated/zod.gen";
+import { ValidationFailedError } from "../../src/errors/problem.js";
+import { CheckNotFoundError } from "../../src/services/checker/errors.js";
 
 // Replace the logger, so the tests stay quiet and can check what gets logged
 const { logError } = vi.hoisted(() => ({ logError: vi.fn() }));
@@ -123,5 +125,33 @@ describe("errorHandler", () => {
       type: "/problems/bad-gateway",
       status: 502,
     });
+  });
+
+  it("answers a ValidationFailedError with 400 and the given field errors", async () => {
+    const res = await call(
+      new ValidationFailedError([
+        { path: ["answers", "sector"], message: "Required" },
+      ])
+    );
+
+    expect(res.status).toBe(400);
+    expect(await expectProblem(res)).toMatchObject({
+      type: "/problems/validation-failed",
+      title: "Validation failed",
+      status: 400,
+      errors: [{ path: ["answers", "sector"], message: "Required" }],
+    });
+    expect(logError).not.toHaveBeenCalled();
+  });
+
+  it("answers a CheckNotFoundError with 404", async () => {
+    const res = await call(new CheckNotFoundError());
+    expect(res.status).toBe(404);
+    expect(await expectProblem(res)).toMatchObject({
+      type: "/problems/not-found",
+      status: 404,
+      detail: "Check not found",
+    });
+    expect(logError).not.toHaveBeenCalled();
   });
 });

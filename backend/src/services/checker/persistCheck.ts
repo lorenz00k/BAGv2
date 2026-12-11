@@ -3,7 +3,8 @@ import { db } from "../../db/index.js";
 import { checkerSessions, checks } from "../../db/schema/checks.js";
 import type { CheckerAnswers, CheckerResult } from "./evaluate.js";
 
-export class CheckNotFoundError extends Error {}
+import { CheckNotFoundError } from "./errors.js";
+export { CheckNotFoundError };
 
 type PersistCheckInput = {
   userId: string;

@@ -37,6 +37,7 @@ import {
 } from "../services/checker/checkerSessionRepo.js";
 import { getUserIdFromSession } from "../utils/session.js";
 import { getCookie } from "hono/cookie";
+import { ValidationFailedError } from "../errors/problem.js";
 
 // Wizard and evaluation. Also for anonymous sessions
 
@@ -182,13 +183,7 @@ checkerRouter.post("/evaluate", async (c) => {
 
     const issues = validateRequiredAnswers(normalizedAnswers);
     if (issues.length > 0) {
-      return c.json(
-        {
-          message: "Validation failed",
-          issues,
-        },
-        400
-      );
+      throw new ValidationFailedError(issues);
     }
 
     const result = evaluate(normalizedAnswers);
