@@ -96,7 +96,7 @@ export default function AddressChecker() {
       } catch (err) {
         const message =
           err instanceof ApiError
-            ? `${tSearch("error")} (${err.status})`
+            ? `${tSearch("error")} (${err.errors})`
             : tSearch("error");
 
         setState({ status: "error", message });

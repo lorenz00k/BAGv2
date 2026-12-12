@@ -4,7 +4,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import * as api from "../api/checkerApi";
+import {ApiError} from "@/services/api"
 import { SavedCheck } from "../api/checkerApi";
+
 
 type Status = "idle" | "loading" | "ready" | "saving" | "evaluating" | "error";
 
@@ -19,21 +21,21 @@ function pathToFieldKey(path?: (string | number)[]) {
 }
 
 function extractFieldErrors(error: unknown): FieldErrors {
-  if (!(error instanceof api.ApiError) || !error.issues?.length) return {};
+  if (!(error instanceof ApiError) || error.errors.length === 0) return {};
 
   const out: FieldErrors = {};
 
-  for (const issue of error.issues) {
-    const key = pathToFieldKey(issue.path);
+  for (const e of error.errors) {
+    const key = pathToFieldKey(e.path);
     if (!key) continue;
-    if (!out[key]) out[key] = issue.message;
+    if (!out[key]) out[key] = e.message;
   }
 
   return out;
 }
 
 function isNoSessionError(error: unknown) {
-  if (!(error instanceof api.ApiError)) return false;
+  if (!(error instanceof ApiError)) return false;
 
   // adjust to your actual ApiError shape
   return error.status === 404 || error.status == 401;

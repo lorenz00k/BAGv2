@@ -5,6 +5,7 @@ import { createClientKeyGenerator } from "../utils/clientIp.js";
 import { createStoreFactory } from "../utils/rateLimitStore.js";
 import { throttle } from "../utils/throttle.js";
 import { baseLogger } from "./logger.js";
+import { HTTPException } from 'hono/http-exception';
 const logger = baseLogger.child({ name: "rate-limit" });
 
 const noLimit: MiddlewareHandler = (_, next) => next();
@@ -27,7 +28,9 @@ export function createRateLimiters({ createStore, disabled }: Options) {
       ? noLimit
       : rateLimiter({
           ...config,
-          ...(message ? { message } : {}),
+          handler: () => {
+            throw new HTTPException(429, message ? {message}: {});
+          },
           standardHeaders: "draft-6",
           keyGenerator,
           store: createStore(name),

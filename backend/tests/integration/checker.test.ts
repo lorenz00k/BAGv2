@@ -9,8 +9,13 @@ import {
   HospitalitySubtypeValues,
   OperatingPatternValues,
 } from "../../src/services/checker/evaluate.js";
-import { getCookie } from "./helpers.js";
 import { createUser, login } from "./api.js";
+import { getCookie, withBlockedDeletes } from "./helpers.js";
+import {
+  zCheckerResult,
+  zCheckerState,
+  zProblemDetails,
+} from "../../src/generated/zod.gen.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -229,9 +234,12 @@ describe("PUT /api/checker/answers", () => {
 
     const res = await put(sid, answers);
     expect(res.status).toBe(400);
+    expect(res.headers.get("content-type")).toContain(
+      "application/problem+json"
+    );
     const body = await res.json();
-    expect(body.message).toBe("Validation failed");
-    expect(body.issues.length).toBeGreaterThan(0);
+    expect(body.title).toBe("Validation failed");
+    expect(body.errors.length).toBeGreaterThan(0);
     expect((await rowOf(sid))?.answers).toEqual({});
   });
 
@@ -315,9 +323,12 @@ describe("POST /api/checker/evaluate", () => {
     const res = await evaluate(sid);
     expect(res.status).toBe(400);
     const body = await res.json();
-    expect(body.message).toBe("Validation failed");
-    const missing = body.issues.map(
-      (issue: { path: string[] }) => issue.path[1]
+    expect(body.title).toBe("Validation failed");
+    expect(res.headers.get("content-type")).toContain(
+      "application/problem+json"
+    );
+    const missing = body.errors.map(
+      (issue: { path: (string | number)[] }) => issue.path[1]
     );
     expect(missing).toContain("sector");
     expect(missing).toContain("operatingPattern");
@@ -332,8 +343,11 @@ describe("POST /api/checker/evaluate", () => {
 
     const res = await evaluate(sid);
     expect(res.status).toBe(400);
-    const missing = (await res.json()).issues.map(
-      (issue: { path: string[] }) => issue.path[1]
+    const missing = (await res.json()).errors.map(
+      (error: { path: (string | number)[] }) => error.path[1]
+    );
+    expect(res.headers.get("content-type")).toContain(
+      "application/problem+json"
     );
     expect(missing).toContain("hospitalitySubtype");
   });
@@ -608,4 +622,195 @@ describe("saving for logged-in users", () => {
     await call("PUT", "/answers", { sid }, { answers: { areaSqm: 10 } });
     expect(await db.select().from(checks)).toHaveLength(0);
   });
+});
+
+describe("error responses (contract)", () => {
+  async function expectProblem(res: Response, status: number, type: string) {
+    expect(res.status).toBe(status);
+    expect(res.headers.get("content-type")).toContain(
+      "application/problem+json"
+    );
+    const body = zProblemDetails.parse(await res.json());
+    expect(body).toMatchObject({ status, type });
+    return body;
+  }
+
+  it.each([
+    [
+      "GET /state without cookie",
+      () => call("GET", "/state"),
+      401,
+      "/problems/unauthenticated",
+    ],
+    [
+      "GET /state unknown session",
+      () => call("GET", "/state", { sid: createSid() }),
+      404,
+      "/problems/not-found",
+    ],
+    [
+      "GET /state expired session",
+      async () =>
+        call("GET", "/state", { sid: await createAnonymousSession(-HOUR) }),
+      404,
+      "/problems/not-found",
+    ],
+    [
+      "PUT /answers without cookie",
+      () => call("PUT", "/answers", {}, { answers: {} }),
+      401,
+      "/problems/unauthenticated",
+    ],
+    [
+      "PUT /answers unknown session",
+      () => call("PUT", "/answers", { sid: createSid() }, { answers: {} }),
+      404,
+      "/problems/not-found",
+    ],
+    [
+      "POST /evaluate without cookie",
+      () => call("POST", "/evaluate"),
+      401,
+      "/problems/unauthenticated",
+    ],
+    [
+      "POST /evaluate unknown session",
+      () => call("POST", "/evaluate", { sid: createSid() }),
+      404,
+      "/problems/not-found",
+    ],
+    [
+      "DELETE /session without cookie",
+      () => call("DELETE", "/session"),
+      401,
+      "/problems/unauthenticated",
+    ],
+    [
+      "unknown route",
+      () => app.request("/api/checker/gibtsnicht"),
+      404,
+      "/problems/not-found",
+    ],
+  ])("%s", async (_label, request, status, type) => {
+    await expectProblem(await request(), status, type);
+  });
+
+  it("PUT /answers: a wrong value names the field", async () => {
+    const sid = await createAnonymousSession();
+    const res = await call(
+      "PUT",
+      "/answers",
+      { sid },
+      { answers: { areaSqm: -1 } }
+    );
+
+    const body = await expectProblem(res, 400, "/problems/validation-failed");
+    expect(body.errors?.[0]?.path).toEqual(["answers", "areaSqm"]);
+  });
+
+  it("PUT /answers: malformed JSON", async () => {
+    const sid = await createAnonymousSession();
+    const res = await app.request("/api/checker/answers", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie: `sid=${sid}` },
+      body: "{not json",
+    });
+
+    await expectProblem(res, 400, "/problems/invalid-json");
+  });
+
+  it("PUT /answers: unknown checkId", async () => {
+    const ctx = await loggedInChecker();
+    const res = await call(
+      "PUT",
+      "/answers",
+      { sid: ctx.sid, session_id: ctx.session_id },
+      { answers: {}, checkId: crypto.randomUUID() }
+    );
+
+    const body = await expectProblem(res, 404, "/problems/not-found");
+    expect(body.detail).toBe("Check not found");
+  });
+
+  it("POST /evaluate: missing answers are listed as errors", async () => {
+    const sid = await createAnonymousSession();
+    const res = await call("POST", "/evaluate", { sid });
+
+    const body = await expectProblem(res, 400, "/problems/validation-failed");
+    expect(body.errors?.map((e) => e.path)).toContainEqual([
+      "answers",
+      "sector",
+    ]);
+  });
+
+  it("a database failure answers 500 without details", async () => {
+    const sid = await createAnonymousSession();
+    const res = await withBlockedDeletes("checker_sessions", () =>
+      call("DELETE", "/session", { sid })
+    );
+
+    expect(await res.clone().text()).not.toContain("delete blocked");
+    const body = await expectProblem(res, 500, "/problems/internal");
+    expect(body.detail).toBeUndefined();
+  });
+});
+
+describe("success responses (contract)", () => {
+  it("POST /session answers with a CheckerState", async () => {
+    const res = await call("POST", "/session");
+    expect(res.status).toBe(200);
+    zCheckerState.parse(await res.json());
+  });
+
+  it("GET /state answers with a CheckerState", async () => {
+    const sid = await createAnonymousSession();
+    const res = await call("GET", "/state", { sid });
+    expect(res.status).toBe(200);
+    zCheckerState.parse(await res.json());
+  });
+
+  it("PUT /answers answers with a CheckerState", async () => {
+    const sid = await createAnonymousSession();
+    const res = await call(
+      "PUT",
+      "/answers",
+      { sid },
+      { answers: completeAnswers() }
+    );
+    expect(res.status).toBe(200);
+    zCheckerState.parse(await res.json());
+  });
+
+  it.each([
+    ["complete answers", {}, undefined],
+    ["not a facility", { isStationary: false }, "noFacility"],
+    ["expected impairments", { expectedImpairments: true }, "needsPermit"],
+    [
+      "infrastructure site",
+      { locatedInInfrastructureSite: true },
+      "individualAssessment",
+    ],
+  ])(
+    "POST /evaluate: %s answers with a CheckerResult",
+    async (_label, override, classification) => {
+      const sid = await createAnonymousSession();
+      await call(
+        "PUT",
+        "/answers",
+        { sid },
+        { answers: { ...completeAnswers(), ...override } }
+      );
+
+      const res = await call("POST", "/evaluate", { sid });
+      expect(res.status).toBe(200);
+      const result = zCheckerResult.parse(await res.json());
+      if (classification) expect(result.classification).toBe(classification);
+
+      // the state carries the result and still matches the contract
+      const state = zCheckerState.parse(
+        await (await call("GET", "/state", { sid })).json()
+      );
+      expect(state.result).toBeTruthy();
+    }
+  );
 });

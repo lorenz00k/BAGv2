@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import app from "../../src/app.js";
 import { testEnv } from "../testEnv.js";
+import { zProblemDetails } from "../../src/generated/zod.gen.js";
 
 describe("GET /health", () => {
   it("reports that the server is running", async () => {
@@ -92,4 +93,22 @@ describe("security headers", () => {
       );
     }
   );
+});
+
+describe("error responses", () => {
+  it.each([
+    ["/api/gibtsnicht", 404, "/problems/not-found"],
+    ["/api/user/me", 401, "/problems/unauthenticated"],
+  ])("answers %s as problem details", async (path, status, type) => {
+    const res = await app.request(path);
+
+    expect(res.status).toBe(status);
+    expect(res.headers.get("content-type")).toContain(
+      "application/problem+json"
+    );
+    expect(zProblemDetails.parse(await res.json())).toMatchObject({
+      type,
+      status,
+    });
+  });
 });

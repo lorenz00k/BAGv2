@@ -5,24 +5,28 @@ import type { InferSelectModel } from "drizzle-orm";
 
 import { db } from "../../db/index.js";
 import { checkerSessions } from "../../db/schema/checks.js";
+import type { z } from "zod";
+import type { zCheckerState } from "../../generated/zod.gen.js";
 
 import type { CheckerAnswers, CheckerResult } from "./evaluate.js";
 
 export type CheckerSessionRow = InferSelectModel<typeof checkerSessions>;
 
+export type CheckerState = z.infer<typeof zCheckerState>;
+
 export function isExpired(expiresAt: Date) {
     return expiresAt.getTime() <= Date.now();
 }
 
-export function toState(row: CheckerSessionRow) {
+export function toState(row: CheckerSessionRow): CheckerState {
     return {
         sessionId: row.id,
         status: row.status,
         answers: row.answers ?? {},
         result: row.result ?? null,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-        expiresAt: row.expiresAt,
+        createdAt: row.createdAt.toISOString(),
+        updatedAt: row.updatedAt.toISOString(),
+        expiresAt: row.expiresAt.toISOString(),
     };
 }
 

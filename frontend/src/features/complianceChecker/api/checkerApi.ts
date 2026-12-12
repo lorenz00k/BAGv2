@@ -1,7 +1,6 @@
-
 //createSession, patchAnswers, getState, evaluate, deleteSession
 
-import { fetchApi } from "@/services/api";
+import { ApiError, fetchApi } from "@/services/api";
 import { client } from "./client";
 import type { components } from "@/lib/api/checker";
 
@@ -10,66 +9,8 @@ export type CheckerResult = components["schemas"]["CheckerResult"];
 export type CheckerAnswers = components["schemas"]["CheckerAnswers"];
 //export type CheckerAnswersPatch = components["schemas"]["CheckerAnswersPatch"];
 
-export type ApiFieldIssue = {
-  path?: (string | number)[];
-  message: string;
-};
-
-export class ApiError extends Error {
-  status?: number;
-  issues?: ApiFieldIssue[];
-
-  constructor(message: string, options?: { status?: number; issues?: ApiFieldIssue[] }) {
-    super(message);
-    this.name = "ApiError";
-    this.status = options?.status;
-    this.issues = options?.issues;
-  }
-}
-
-type RawIssue = { path?: unknown; message?: string };
-
-type RawError = {
-  message?: string;
-  title?: string;
-  status?: number;
-  error?: unknown;
-  issues?: unknown;
-};
-
-function toIssue(issue: RawIssue): ApiFieldIssue {
-  return {
-    path: Array.isArray(issue?.path) ? (issue.path as (string | number)[]) : [],
-    message: issue?.message ?? "Invalid value",
-  };
-}
-
-function toApiError(error: unknown, httpStatus?: number): ApiError {
-  if (typeof error === "string") {
-    return new ApiError(error);
-  }
-
-  const e = (error ?? {}) as RawError;
-
-  const raw = Array.isArray(e.error)
-    ? e.error
-    : Array.isArray(e.issues)
-      ? e.issues
-      : undefined;
-
-  const issues = raw ? (raw as RawIssue[]).map(toIssue) : undefined;
-
-  const message =
-    e.message ?? e.title ?? (issues?.length ? "Validation failed" : "Request failed");
-
-  return new ApiError(message, {
-    status: httpStatus ?? e.status,
-    issues,
-  });
-}
-
-function throwOnError(error: unknown, response: number): never {
-  throw toApiError(error, response);
+function throwOnError(error: unknown, status: number): never {
+  throw new ApiError(status, error);
 }
 
 export async function createSession(): Promise<CheckerState> {
@@ -84,13 +25,17 @@ export async function getState(): Promise<CheckerState> {
   return data!;
 }
 
-export async function saveAnswers(answers: Partial<CheckerAnswers>, checkId?: string): Promise<CheckerState> {
+export async function saveAnswers(
+  answers: Partial<CheckerAnswers>,
+  checkId?: string,
+): Promise<CheckerState> {
   const body = { answers, checkId };
-  const { data, error, response } = await client.PUT("/api/checker/answers", { body });
+  const { data, error, response } = await client.PUT("/api/checker/answers", {
+    body,
+  });
   if (error) throwOnError(error, response.status);
   return data!;
 }
-
 
 export async function evaluate(): Promise<CheckerResult> {
   const { data, error, response } = await client.POST("/api/checker/evaluate");

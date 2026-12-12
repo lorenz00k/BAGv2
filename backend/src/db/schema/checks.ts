@@ -7,6 +7,10 @@ import {
   jsonb,
   integer,
 } from "drizzle-orm/pg-core";
+import type {
+  CheckerAnswers,
+  CheckerResult,
+} from "../../services/checker/evaluate.js";
 
 // ===== CHECKS =====  Daten, die nach Login aus checker-session an userId gebunden werden
 export const checks = pgTable("checks", {
@@ -20,8 +24,8 @@ export const checks = pgTable("checks", {
     .default("draft"),
 
   currentStep: text("current_step").notNull().default("0"),
-  formData: jsonb("form_data").notNull().default({}),
-  result: jsonb("result"),
+  formData: jsonb("form_data").$type<CheckerAnswers>().notNull().default({}),
+  result: jsonb("result").$type<CheckerResult>(),
 
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
@@ -35,12 +39,14 @@ export const checkerSessions = pgTable("checker_sessions", {
   status: text("status", { enum: ["draft", "finished"] })
     .notNull()
     .default("draft"),
-  answers: jsonb("answers").notNull().default({}),
-  result: jsonb("result"),
+  answers: jsonb("answers").$type<CheckerAnswers>().notNull().default({}),
+  result: jsonb("result").$type<CheckerResult>(),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
   expiresAt: timestamp("expires_at").notNull(),
-  checkId: uuid("check_id").references(() => checks.id, { onDelete: "set null" }),
+  checkId: uuid("check_id").references(() => checks.id, {
+    onDelete: "set null",
+  }),
 });
 
 // ===== FILES =====
