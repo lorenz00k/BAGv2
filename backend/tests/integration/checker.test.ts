@@ -11,7 +11,11 @@ import {
 } from "../../src/services/checker/evaluate.js";
 import { createUser, login } from "./api.js";
 import { getCookie, withBlockedDeletes } from "./helpers.js";
-import { zProblemDetails } from "../../src/generated/zod.gen.js";
+import {
+  zCheckerResult,
+  zCheckerState,
+  zProblemDetails,
+} from "../../src/generated/zod.gen.js";
 
 const HOUR = 60 * 60 * 1000;
 
@@ -749,4 +753,64 @@ describe("error responses (contract)", () => {
     const body = await expectProblem(res, 500, "/problems/internal");
     expect(body.detail).toBeUndefined();
   });
+});
+
+describe("success responses (contract)", () => {
+  it("POST /session answers with a CheckerState", async () => {
+    const res = await call("POST", "/session");
+    expect(res.status).toBe(200);
+    zCheckerState.parse(await res.json());
+  });
+
+  it("GET /state answers with a CheckerState", async () => {
+    const sid = await createAnonymousSession();
+    const res = await call("GET", "/state", { sid });
+    expect(res.status).toBe(200);
+    zCheckerState.parse(await res.json());
+  });
+
+  it("PUT /answers answers with a CheckerState", async () => {
+    const sid = await createAnonymousSession();
+    const res = await call(
+      "PUT",
+      "/answers",
+      { sid },
+      { answers: completeAnswers() }
+    );
+    expect(res.status).toBe(200);
+    zCheckerState.parse(await res.json());
+  });
+
+  it.each([
+    ["complete answers", {}, undefined],
+    ["not a facility", { isStationary: false }, "noFacility"],
+    ["expected impairments", { expectedImpairments: true }, "needsPermit"],
+    [
+      "infrastructure site",
+      { locatedInInfrastructureSite: true },
+      "individualAssessment",
+    ],
+  ])(
+    "POST /evaluate: %s answers with a CheckerResult",
+    async (_label, override, classification) => {
+      const sid = await createAnonymousSession();
+      await call(
+        "PUT",
+        "/answers",
+        { sid },
+        { answers: { ...completeAnswers(), ...override } }
+      );
+
+      const res = await call("POST", "/evaluate", { sid });
+      expect(res.status).toBe(200);
+      const result = zCheckerResult.parse(await res.json());
+      if (classification) expect(result.classification).toBe(classification);
+
+      // the state carries the result and still matches the contract
+      const state = zCheckerState.parse(
+        await (await call("GET", "/state", { sid })).json()
+      );
+      expect(state.result).toBeTruthy();
+    }
+  );
 });
