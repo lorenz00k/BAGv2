@@ -144,10 +144,7 @@ When a user logs in or registers, the anonymous check is merged into their accou
   otherwise browsers block the `SameSite=Lax` cookies.
 - **OpenAPI contract for the checker, spec-first.** The checker endpoints are
   described in `openapi/checker.yaml`, which is the single source of truth for
-  the request shapes. The frontend generates its typed client from it
-  (openapi-typescript) and the backend generates its Zod schemas from it
-  ([Hey API](https://heyapi.dev/)). A change to the contract shows up as a
-  compile error in the client and as changed validation in the backend. Zod
+  the request, response and errors shapes. The frontend generates its typed client from it (openapi-typescript) and the backend generates its Zod schemas from it ([Hey API](https://heyapi.dev/)). A change to the contract shows up as a compile error in the client and as changed validation in the backend. Zod
   stays for runtime validation, because TypeScript types do not exist at
   runtime. Hey API's Zod plugin does not turn `additionalProperties: false`
   into a strict schema, so unknown fields would be stripped silently. A small
@@ -155,6 +152,19 @@ When a user logs in or registers, the anonymous check is merged into their accou
   guarded by a unit test and by a CI check that regenerates the schemas and
   fails on any diff. Business rules such as conditionally required fields stay
   in code, since the contract describes the shape of the data, not behavior.
+- **Errors as problem details (RFC 9457).** Every error of the checker API has
+  the same shape: `application/problem+json` with `type`, `title`, `status`,
+  an optional `detail` and, for validation failures, an `errors` list of
+  `{ path, message }`. The shape is part of `openapi/checker.yaml`, so the
+  generated client types and the Zod schemas both know it. Routes and
+  middleware do not build error responses. They throw (`HTTPException`, or
+  `ValidationFailedError` for field errors) and one error handler turns
+  whatever was thrown into the response (`toProblem` in
+  `backend/src/errors/problem.ts`). That keeps the format in one place, never
+  leaks the message of an unexpected error (a 500 has no `detail`) and logs
+  only server errors. Services stay free of HTTP: they throw domain errors
+  such as `CheckNotFoundError`, which the handler maps to a 404. Unknown
+  routes and the rate limiter go through the same handler.
 - **Rate limiting with Redis and an in-memory fallback.** Limits on login,
   registration and password reset slow down brute-force and abuse. Counters
   are kept in Redis so that several API instances share them, which in-memory
@@ -167,7 +177,8 @@ When a user logs in or registers, the anonymous check is merged into their accou
 ### Known trade-offs
 
 - **Layering:** the checker follows a layered structure (route → service → repository). The simple CRUD routes (`accounts`, `checks`, `user`) query the database directly because they contain almost no business logic. If they grow, they should move into services as well.
-- **API contract:** `openapi/checker.yaml` only describes the four checker endpoints. The backend validates incoming requests against the generated schemas, but responses are not checked against the spec yet. Auth, accounts, checks, user and Vienna GIS have no contract and use a hand-written client. The generator is pre-1.0 and pins dependencies with known advisories, so `backend/package.json` carries `overrides` until Hey API updates them.
+- **API contract:** `openapi/checker.yaml` only describes the four checker endpoints. Auth, accounts, checks, user and Vienna GIS have no contract and use a hand-written client and are not validated against a spec, so their request and response shapes can drift. The generator is pre-1.0 and pins dependencies with known advisories, so `backend/package.json` carries `overrides` until Hey API updates them.
+- **Error format:** the checker endpoints and the shared middleware (login check, rate limit, unknown routes) answer with problem details. A few routes (for example `checks`, `user` and `viennagis`) still build their own `{ error: ... }` bodies. The frontend's `ApiError` reads both formats until those routes are migrated together with their contract.
 - **User enumeration on registration:** `POST /api/auth/register` answers `400` for an already registered email, so a client can check whether an address has an account. Login does not have this problem: unknown email and wrong password give the same answer. Hiding it on registration needs a generic answer, no automatic login and a mail to both new and existing addresses, which worsens the sign-up experience. For now the register endpoint is limited to 3 requests per hour per client instead.
 - **Translations:** the locale routing exists for eight languages, but only German is translated.
 - **Prototype tools:** the funding check and the document assistant come from the first prototype and run entirely in the browser, without a backend or tests. They are being migrated step by step to the same structure as the compliance checker (typed API, pure rule functions, tests).
