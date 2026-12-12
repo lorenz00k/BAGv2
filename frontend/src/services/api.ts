@@ -1,7 +1,7 @@
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:3000";
 
-  // ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
 // Error handling
 // ---------------------------------------------------------------------------
 import type { components } from "@/lib/api/checker";
@@ -19,16 +19,13 @@ export class ApiError extends Error {
     const body = (data ?? {}) as Partial<ProblemDetails> & {
       message?: unknown; // old format, until every router is migrated
       error?: unknown;
-      issues?: unknown;
     };
 
     const text = body.detail ?? body.title ?? body.message ?? body.error;
     super(typeof text === "string" ? text : `API error ${status}`);
     this.name = "ApiError";
 
-    // `issues` is the old checker format, remove in phase 2
-    const list = body.errors ?? body.issues;
-    this.errors = Array.isArray(list) ? (list as FieldError[]) : [];
+    this.errors = Array.isArray(body.errors) ? body.errors : [];
   }
 }
 

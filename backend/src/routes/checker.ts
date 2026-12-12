@@ -1,11 +1,7 @@
 import { Hono } from "hono";
 import type { Context } from "hono";
 import type { Variables } from "../types/hono.js";
-import { z } from "zod";
-import {
-  persistCheck,
-  CheckNotFoundError,
-} from "../services/checker/persistCheck.js";
+import { persistCheck } from "../services/checker/persistCheck.js";
 
 import {
   createSid,
@@ -38,32 +34,38 @@ import {
 import { getUserIdFromSession } from "../utils/session.js";
 import { getCookie } from "hono/cookie";
 import { ValidationFailedError } from "../errors/problem.js";
+import { HTTPException } from "hono/http-exception";
 
 // Wizard and evaluation. Also for anonymous sessions
 
 const checkerRouter = new Hono<{ Variables: Variables }>();
 
+function expectRow<T>(row: T | null | undefined): T {
+  if (!row) {
+    throw new Error("Expected a row but the database returned none");
+  }
+  return row;
+}
+
 async function requireActiveSession(
   c: Context
-): Promise<
-  Response | { sid: string; sidHash: string; row: CheckerSessionRow }
-> {
+): Promise<{ sid: string; sidHash: string; row: CheckerSessionRow }> {
   const sid = readSid(c);
   if (!sid) {
-    return c.json({ error: "Missing session cookie" }, 401);
+    throw new HTTPException(401, { message: "Missing session cookie" });
   }
 
   const sidHash = hashSid(sid);
   const row = await findSessionBySidHash(sidHash);
 
   if (!row) {
-    return c.json({ error: "Session not found" }, 404);
+    throw new HTTPException(404, { message: "Session not found" });
   }
 
   if (isExpired(row.expiresAt)) {
     await deleteSessionById(row.id);
     clearSidCookie(c);
-    return c.json({ error: "Session expired" }, 404);
+    throw new HTTPException(404, { message: "Session expired" });
   }
 
   return { sid, sidHash, row };
@@ -71,175 +73,116 @@ async function requireActiveSession(
 
 // POST /api/checker/session
 checkerRouter.post("/session", async (c) => {
-  try {
-    const sid = readSid(c);
+  const sid = readSid(c);
 
-    if (sid) {
-      const sidHash = hashSid(sid);
-      const existing = await findSessionBySidHash(sidHash);
+  if (sid) {
+    const sidHash = hashSid(sid);
+    const existing = await findSessionBySidHash(sidHash);
 
-      if (existing && !isExpired(existing.expiresAt)) {
-        const updated = await touchSession(existing.id, computeExpiresAt());
-        if (!updated) {
-          return c.json({ error: "Unexpected: no row returned" }, 500);
-        }
+    if (existing && !isExpired(existing.expiresAt)) {
+      const updated = expectRow(
+        await touchSession(existing.id, computeExpiresAt())
+      );
 
-        setSidCookie(c, sid);
-        return c.json(toState(updated), 200);
-      }
+      setSidCookie(c, sid);
+      return c.json(toState(updated), 200);
     }
-
-    const newSid = createSid();
-    const sidHash = hashSid(newSid);
-    const created = await createDraftSession(sidHash, computeExpiresAt());
-
-    if (!created) {
-      return c.json({ error: "Unexpected: no row returned" }, 500);
-    }
-
-    setSidCookie(c, newSid);
-    return c.json(toState(created), 200);
-  } catch (err) {
-    console.error("checker/session error:", err);
-    return c.json({ error: "Internal server error" }, 500);
   }
+
+  const newSid = createSid();
+  const sidHash = hashSid(newSid);
+  const created = expectRow(
+    await createDraftSession(sidHash, computeExpiresAt())
+  );
+
+  setSidCookie(c, newSid);
+  return c.json(toState(created), 200);
 });
 
 // GET /api/checker/state
 checkerRouter.get("/state", async (c) => {
-  const active = await requireActiveSession(c);
-  if (active instanceof Response) return active;
+  const { row } = await requireActiveSession(c);
 
-  return c.json(toState(active.row), 200);
+  return c.json(toState(row), 200);
 });
 
 // PUT /api/checker/answers
 checkerRouter.put("/answers", async (c) => {
-  try {
-    const active = await requireActiveSession(c);
-    if (active instanceof Response) return active;
+  const { row } = await requireActiveSession(c);
 
-    const body = await c.req.json();
-    const data = saveAnswersSchema.parse(body);
+  const body = await c.req.json();
+  const data = saveAnswersSchema.parse(body);
 
-    const normalizedAnswers = normalizeAnswers(data.answers);
-    const updated = await replaceSessionAnswers(
-      active.row.id,
-      normalizedAnswers,
-      computeExpiresAt()
-    );
+  const normalizedAnswers = normalizeAnswers(data.answers);
+  const updated = expectRow(
+    await replaceSessionAnswers(row.id, normalizedAnswers, computeExpiresAt())
+  );
 
-    if (!updated) {
-      return c.json({ error: "Unexpected: no row returned" }, 500);
+  //save also for logged in users
+  const sessionId = getCookie(c, "session_id");
+  if (sessionId) {
+    const userId = await getUserIdFromSession(sessionId);
+    if (userId) {
+      await persistCheck({
+        userId,
+        sessionId: row.id,
+        linkedCheckId: row.checkId,
+        requestedCheckId: data.checkId,
+        formData: normalizedAnswers,
+        result: null,
+      });
     }
-
-    //save also for logged in users
-    const sessionId = getCookie(c, "session_id");
-    if (sessionId) {
-      const userId = await getUserIdFromSession(sessionId);
-      if (userId) {
-        await persistCheck({
-          userId,
-          sessionId: active.row.id,
-          linkedCheckId: active.row.checkId,
-          requestedCheckId: data.checkId,
-          formData: normalizedAnswers,
-          result: null,
-        });
-      }
-    }
-
-    return c.json(toState(updated), 200);
-  } catch (err) {
-    if (err instanceof z.ZodError) {
-      return c.json(
-        {
-          message: "Validation failed",
-          issues: err.issues,
-        },
-        400
-      );
-    }
-    if (err instanceof SyntaxError) {
-      return c.json({ error: "Invalid JSON" }, 400);
-    }
-    if (err instanceof CheckNotFoundError) {
-      return c.json({ error: "Check not found" }, 404);
-    }
-
-    throw err;
   }
+
+  return c.json(toState(updated), 200);
 });
 
 // POST /api/checker/evaluate
 checkerRouter.post("/evaluate", async (c) => {
-  try {
-    const active = await requireActiveSession(c);
-    if (active instanceof Response) return active;
+  const { row } = await requireActiveSession(c);
 
-    const normalizedAnswers = normalizeAnswers(
-      answersSchema.parse(active.row.answers ?? {})
-    );
+  const normalizedAnswers = normalizeAnswers(
+    answersSchema.parse(row.answers ?? {})
+  );
 
-    const issues = validateRequiredAnswers(normalizedAnswers);
-    if (issues.length > 0) {
-      throw new ValidationFailedError(issues);
-    }
+  const issues = validateRequiredAnswers(normalizedAnswers);
+  if (issues.length > 0) {
+    throw new ValidationFailedError(issues);
+  }
 
-    const result = evaluate(normalizedAnswers);
+  const result = evaluate(normalizedAnswers);
 
-    const updated = await finishSessionEvaluation(
-      active.row.id,
+  const updated = expectRow(
+    await finishSessionEvaluation(
+      row.id,
       normalizedAnswers,
       result,
       computeExpiresAt()
-    );
+    )
+  );
 
-    if (!updated) {
-      return c.json({ error: "Unexpected: no row returned" }, 500);
+  //save also for logged in users
+  const sessionId = getCookie(c, "session_id");
+  if (sessionId) {
+    const userId = await getUserIdFromSession(sessionId);
+    if (userId) {
+      await persistCheck({
+        userId,
+        sessionId: row.id,
+        linkedCheckId: row.checkId,
+        formData: normalizedAnswers,
+        result,
+      });
     }
-
-    //save also for logged in users
-    const sessionId = getCookie(c, "session_id");
-    if (sessionId) {
-      const userId = await getUserIdFromSession(sessionId);
-      if (userId) {
-        await persistCheck({
-          userId,
-          sessionId: active.row.id,
-          linkedCheckId: active.row.checkId,
-          formData: normalizedAnswers,
-          result,
-        });
-      }
-    }
-    return c.json(updated.result ?? result, 200);
-  } catch (err) {
-    if (err instanceof z.ZodError) {
-      return c.json(
-        {
-          message: "Validation failed",
-          issues: err.issues,
-        },
-        400
-      );
-    }
-    if (err instanceof SyntaxError) {
-      return c.json({ error: "Invalid JSON" }, 400);
-    }
-    if (err instanceof CheckNotFoundError) {
-      return c.json({ error: "Check not found" }, 404);
-    }
-
-    throw err;
   }
+  return c.json(updated.result ?? result, 200);
 });
 
 // DELETE /api/checker/session
 checkerRouter.delete("/session", async (c) => {
   const sid = readSid(c);
   if (!sid) {
-    return c.json({ error: "Missing session cookie" }, 401);
+    throw new HTTPException(401, { message: "Missing session cookie" });
   }
 
   const sidHash = hashSid(sid);
