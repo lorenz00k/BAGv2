@@ -76,6 +76,8 @@ jobs:
             cache: npm
             cache-dependency-path: frontend/package-lock.json
         - run: npm ci
+        - run: npm run openapi
+        - run: git diff --exit-code -- src/lib/api/checker.ts
         - run: npx tsc --noEmit
         - run: npm run lint
         - run: npm run build
