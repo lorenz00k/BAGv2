@@ -276,6 +276,18 @@ components:
         - infrastructureSite
         - embeddedFacility
 
+    NextStepKey:
+      type: string
+      enum: [contactMA36, prepareDocuments, checkZoning, consultExpert, noActionRequired]
+
+    DocumentHintKey:
+      type: string
+      enum: [floorplan, fireProtectionReport, ventilationConcept, operatingDescription]
+
+    AuthorityHintKey:
+      type: string
+      enum: [ma36, none]
+
     # ===== Core request/response payloads =====
     CheckerAnswers:
       type: object
@@ -361,7 +373,14 @@ components:
     CheckerResult:
       type: object
       additionalProperties: false
-      required: [classification, reasons]
+      required:
+        - classification
+        - reasons
+        - gfvoCategory
+        - nextSteps
+        - documentHints
+        - authorityHint
+        - rulesVersion
       properties:
         classification:
           $ref: "#/components/schemas/ClassificationKey"
@@ -370,26 +389,23 @@ components:
           items:
             $ref: "#/components/schemas/ReasonKey"
         gfvoCategory:
-          description: Present when classification indicates GFVO matching (optional).
+          description: GFVO category the premises fall into, null if none applies.
           anyOf:
             - $ref: "#/components/schemas/GfvoCategoryKey"
             - type: "null"
         nextSteps:
           type: array
           items:
-            type: string
+            $ref: "#/components/schemas/NextStepKey"
         documentHints:
           type: array
           items:
-            type: string
+            $ref: "#/components/schemas/DocumentHintKey"
         authorityHint:
-          anyOf:
-            - type: string
-            - type: "null"
+          $ref: "#/components/schemas/AuthorityHintKey"
         rulesVersion:
-          anyOf:
-            - type: string
-            - type: "null"
+          type: string
+          description: Version of the rule set that produced the result
 
     CheckerState:
       type: object

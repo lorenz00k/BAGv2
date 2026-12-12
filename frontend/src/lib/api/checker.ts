@@ -103,6 +103,12 @@ export interface components {
         ReasonKey: "externalVentilation" | "regulatedHazardousStorage" | "labelledHazardousStorage" | "musicExclusion" | "ippcSeveso" | "noFacilityDefinition" | "operatingHours" | "areaExceeded" | "accommodationBeds" | "accommodationBuildingUse" | "accommodationWellness" | "accommodationMeals" | "expectedImpairments" | "individualAssessment" | "freistellungSummary" | "closingHoursNote";
         /** @enum {string} */
         GfvoCategoryKey: "retail" | "office" | "warehouse" | "cosmetics" | "tailor" | "textilePickup" | "accommodation" | "iceSalon" | "dataCenter" | "infrastructureSite" | "embeddedFacility";
+        /** @enum {string} */
+        NextStepKey: "contactMA36" | "prepareDocuments" | "checkZoning" | "consultExpert" | "noActionRequired";
+        /** @enum {string} */
+        DocumentHintKey: "floorplan" | "fireProtectionReport" | "ventilationConcept" | "operatingDescription";
+        /** @enum {string} */
+        AuthorityHintKey: "ma36" | "none";
         /** @description Persisted answers for the checker. All fields are optional to support step-wise progress and saving the current full answer state. */
         CheckerAnswers: {
             sector?: components["schemas"]["Sector"];
@@ -140,12 +146,13 @@ export interface components {
         CheckerResult: {
             classification: components["schemas"]["ClassificationKey"];
             reasons: components["schemas"]["ReasonKey"][];
-            /** @description Present when classification indicates GFVO matching (optional). */
-            gfvoCategory?: components["schemas"]["GfvoCategoryKey"] | null;
-            nextSteps?: string[];
-            documentHints?: string[];
-            authorityHint?: string | null;
-            rulesVersion?: string | null;
+            /** @description GFVO category the premises fall into, null if none applies. */
+            gfvoCategory: components["schemas"]["GfvoCategoryKey"] | null;
+            nextSteps: components["schemas"]["NextStepKey"][];
+            documentHints: components["schemas"]["DocumentHintKey"][];
+            authorityHint: components["schemas"]["AuthorityHintKey"];
+            /** @description Version of the rule set that produced the result */
+            rulesVersion: string;
         };
         CheckerState: {
             /** @description Server-side session identifier (not the cookie value) */

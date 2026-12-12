@@ -74,6 +74,23 @@ export const zGfvoCategoryKey = z.enum([
     'embeddedFacility'
 ]);
 
+export const zNextStepKey = z.enum([
+    'contactMA36',
+    'prepareDocuments',
+    'checkZoning',
+    'consultExpert',
+    'noActionRequired'
+]);
+
+export const zDocumentHintKey = z.enum([
+    'floorplan',
+    'fireProtectionReport',
+    'ventilationConcept',
+    'operatingDescription'
+]);
+
+export const zAuthorityHintKey = z.enum(['ma36', 'none']);
+
 /**
  * Persisted answers for the checker. All fields are optional to support step-wise progress and saving the current full answer state.
  *
@@ -112,11 +129,11 @@ export const zCheckerAnswersSaveRequest = z.strictObject({
 export const zCheckerResult = z.strictObject({
     classification: zClassificationKey,
     reasons: z.array(zReasonKey),
-    gfvoCategory: zGfvoCategoryKey.nullish(),
-    nextSteps: z.array(z.string()).optional(),
-    documentHints: z.array(z.string()).optional(),
-    authorityHint: z.string().nullish(),
-    rulesVersion: z.string().nullish()
+    gfvoCategory: zGfvoCategoryKey.nullable(),
+    nextSteps: z.array(zNextStepKey),
+    documentHints: z.array(zDocumentHintKey),
+    authorityHint: zAuthorityHintKey,
+    rulesVersion: z.string()
 });
 
 export const zCheckerState = z.strictObject({

@@ -8,109 +8,32 @@ import {
 } from "../compliance/exclusion-checker.js";
 import { toComplianceInput } from "./toComplianceInput.js";
 
+import type { z } from "zod";
 import {
   zSector,
   zHospitalitySubtype,
   zWorkshopSubtype,
   zOperatingPattern,
+  type zCheckerAnswers,
+  type zCheckerResult,
+  type zClassificationKey,
+  type zGfvoCategoryKey,
+  type zReasonKey,
 } from "../../generated/zod.gen.js";
+
+export type CheckerAnswers = z.infer<typeof zCheckerAnswers>;
+export type CheckerResult = z.infer<typeof zCheckerResult>;
+export type ClassificationKey = z.infer<typeof zClassificationKey>;
+export type ReasonKey = z.infer<typeof zReasonKey>;
+export type GfvoCategoryKey = z.infer<typeof zGfvoCategoryKey>;
+export type NextStepKey = CheckerResult["nextSteps"][number];
+export type DocumentHintKey = CheckerResult["documentHints"][number];
+export type AuthorityHintKey = CheckerResult["authorityHint"];
 
 export const SectorValues = zSector.options;
 export const HospitalitySubtypeValues = zHospitalitySubtype.options;
 export const WorkshopSubtypeValues = zWorkshopSubtype.options;
 export const OperatingPatternValues = zOperatingPattern.options;
-
-export type CheckerAnswers = {
-  sector?: (typeof SectorValues)[number] | undefined;
-  hospitalitySubtype?: (typeof HospitalitySubtypeValues)[number] | undefined;
-  workshopSubtype?: (typeof WorkshopSubtypeValues)[number] | undefined;
-
-  areaSqm?: number | undefined;
-  personCount?: number | undefined;
-
-  isStationary?: boolean | undefined;
-  isOnlyTemporary?: boolean | undefined;
-
-  bedCount?: number | undefined;
-  hasOtherResidents?: boolean | undefined;
-  hasWellnessFacilities?: boolean | undefined;
-  servesFullMeals?: boolean | undefined;
-
-  zoningClarified?: boolean | undefined;
-  buildingConsentPresent?: boolean | undefined;
-
-  operatingPattern?: (typeof OperatingPatternValues)[number] | undefined;
-  hasExternalVentilation?: boolean | undefined;
-  storesRegulatedHazardous?: boolean | undefined;
-  storesLabelledHazardous?: boolean | undefined;
-  usesLoudMusic?: boolean | undefined;
-  ippcOrSevesoRelevant?: boolean | undefined;
-
-  expectedImpairments?: boolean | undefined;
-  locatedInInfrastructureSite?: boolean | undefined;
-  locatedInApprovedComplex?: boolean | undefined;
-  existingPermitHistory?: boolean | undefined;
-};
-
-export type ClassificationKey =
-  "noFacility" | "freistellungGFVO" | "needsPermit" | "individualAssessment";
-
-export type ReasonKey =
-  | "externalVentilation"
-  | "regulatedHazardousStorage"
-  | "labelledHazardousStorage"
-  | "musicExclusion"
-  | "ippcSeveso"
-  | "noFacilityDefinition"
-  | "operatingHours"
-  | "areaExceeded"
-  | "accommodationBeds"
-  | "accommodationBuildingUse"
-  | "accommodationWellness"
-  | "accommodationMeals"
-  | "expectedImpairments"
-  | "individualAssessment"
-  | "freistellungSummary"
-  | "freistellungSummary"
-  | "closingHoursNote";
-
-export type GfvoCategoryKey =
-  | "retail"
-  | "office"
-  | "warehouse"
-  | "cosmetics"
-  | "tailor"
-  | "textilePickup"
-  | "accommodation"
-  | "iceSalon"
-  | "dataCenter"
-  | "infrastructureSite"
-  | "embeddedFacility";
-
-export type NextStepKey =
-  | "contactMA36"
-  | "prepareDocuments"
-  | "checkZoning"
-  | "consultExpert"
-  | "noActionRequired";
-
-export type DocumentHintKey =
-  | "floorplan"
-  | "fireProtectionReport"
-  | "ventilationConcept"
-  | "operatingDescription";
-
-export type AuthorityHintKey = "ma36" | "none";
-
-export type CheckerResult = {
-  classification: ClassificationKey;
-  reasons: ReasonKey[];
-  gfvoCategory: GfvoCategoryKey | null;
-  nextSteps: NextStepKey[];
-  documentHints: DocumentHintKey[];
-  authorityHint: AuthorityHintKey;
-  rulesVersion: string;
-};
 
 const RULES_VERSION = "2026-11";
 
